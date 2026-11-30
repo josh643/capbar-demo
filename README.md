@@ -1,11 +1,13 @@
 # The Cap Bar — shop-ready preview
 
-This is the **`shop-ready` branch**: current showcase content plus the saved
-online shop, with checkout **off**. Preview only; do not merge to `main` or
-`staging` without a launch approval.
+This is the **`shop-ready` branch**: current showcase content plus a launch-ready
+online shop of pre-made collection designs. Checkout payments are **off**.
+Preview only; do not merge to `main` or `staging` without a launch approval.
 
 - Preview: https://shop-ready.capbar.pages.dev
-- How to turn sales on: see [SHOP-LAUNCH.md](SHOP-LAUNCH.md)
+- How to turn sales on, and what Marlon must confirm: [SHOP-LAUNCH.md](SHOP-LAUNCH.md)
+- Pickup (free) or shipping (proposed $8), with an editable lead-time tier.
+- Custom caps go to a quote form, not checkout.
 - Original saved shop: git tag `store-v1`. Later shop work: branch `store-staging`.
 
 The notes below are the historical store/showcase README from `main`.

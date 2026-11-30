@@ -181,7 +181,15 @@
         '<div class="cart-empty" hidden><p>Your cart is empty.</p><a class="btn btn-gold" href="shop.html">Shop hats</a></div>' +
       '</div>' +
       '<div class="cart-foot">' +
+        '<fieldset class="cart-fulfill">' +
+          '<legend>How do you want to get your order?</legend>' +
+          '<label class="fulfill-opt"><input type="radio" name="cart-fulfill" value="pickup" checked> <span><strong>In-store pickup</strong> · Free<br><span class="fulfill-sub">348 South Main Street, Memphis</span></span></label>' +
+          '<label class="fulfill-opt"><input type="radio" name="cart-fulfill" value="shipping"> <span><strong>Shipping</strong> · <span data-ship-rate></span><br><span class="fulfill-sub">Proposed flat rate, confirmed before launch</span></span></label>' +
+        '</fieldset>' +
+        '<p class="cart-lead" data-cart-lead></p>' +
         '<div class="cart-sub"><span>Subtotal</span><span class="cart-subtotal"></span></div>' +
+        '<div class="cart-ship-row" data-ship-row hidden><span>Shipping</span><span data-ship-amount></span></div>' +
+        '<div class="cart-total-row"><span>Total</span><span class="cart-total"></span></div>' +
         '<button class="btn btn-gold btn-block cart-checkout" type="button">Check out</button>' +
         '<p class="co-fine cart-fine">Secure checkout powered by Stripe · cards, Apple Pay &amp; Google Pay</p>' +
         '<button class="btn btn-ghost btn-block" type="button" data-close>Keep shopping</button>' +
@@ -196,6 +204,26 @@
   var msgEl = dlg.querySelector(".cart-msg");
   var demoEl = dlg.querySelector(".cart-demo");
   var coBtn = dlg.querySelector(".cart-checkout");
+  var FULFILL_KEY = "capbar_fulfillment";
+  function fulfillment() {
+    try { var v = localStorage.getItem(FULFILL_KEY); if (v === "shipping" || v === "pickup") return v; } catch (e) {}
+    return "pickup";
+  }
+  function setFulfillment(v) {
+    v = v === "shipping" ? "shipping" : "pickup";
+    try { localStorage.setItem(FULFILL_KEY, v); } catch (e) {}
+    dlg.querySelectorAll('input[name="cart-fulfill"]').forEach(function (r) { r.checked = r.value === v; });
+    paint();
+  }
+  dlg.querySelectorAll('input[name="cart-fulfill"]').forEach(function (r) {
+    r.addEventListener("change", function () { if (r.checked) setFulfillment(r.value); });
+  });
+  (function initFulfill() {
+    var v = fulfillment();
+    dlg.querySelectorAll('input[name="cart-fulfill"]').forEach(function (r) { r.checked = r.value === v; });
+    var rate = window.capbarShop ? window.capbarShop.money(window.capbarShop.shippingCents()) : "$8.00";
+    dlg.querySelectorAll("[data-ship-rate]").forEach(function (n) { n.textContent = rate; });
+  })();
 
   function priceNode(l, unit) {
     var n = el("span", { class: "cl-money" });
@@ -263,9 +291,19 @@
     subEl.textContent = "";
     if (reg > sub + 0.001) subEl.appendChild(el("s", { text: money.format(reg) }));
     subEl.appendChild(el("strong", { text: money.format(sub) }));
+    var method = fulfillment();
+    var shipCents = (window.capbarShop && method === "shipping") ? window.capbarShop.shippingCents() : 0;
+    var shipRow = dlg.querySelector("[data-ship-row]");
+    var shipAmt = dlg.querySelector("[data-ship-amount]");
+    var totalEl = dlg.querySelector(".cart-total");
+    if (shipRow) shipRow.hidden = method !== "shipping";
+    if (shipAmt) shipAmt.textContent = money.format(shipCents / 100);
+    if (totalEl) totalEl.textContent = money.format(sub + shipCents / 100);
+    var lead = dlg.querySelector("[data-cart-lead]");
+    if (lead && window.capbarShop) lead.textContent = window.capbarShop.leadTime(method);
     if (!checkoutOn()) {
-      coBtn.disabled = true;
-      coBtn.textContent = "Online ordering coming soon";
+      coBtn.disabled = false;
+      coBtn.textContent = "Preview total";
     } else {
       coBtn.disabled = lines.some(function (l) { return !!l.problem && !/^Only/.test(l.problem); }) || busy;
     }
@@ -296,50 +334,29 @@
     msgEl.hidden = false;
   }
 
+  function orderPreview() {
+    var method = fulfillment();
+    var preview = {
+      preview: true,
+      fulfillment: method,
+      items: lines.map(function (l) { return { productId: l.productId, color: l.variantId, qty: l.qty }; }),
+      lines: lines.map(function (l) { return { variantId: l.variantId, name: l.name + (l.color && l.color !== "As shown" ? " · " + l.color : ""), qty: l.qty, unitPrice: l.price }; }),
+      subtotal: lines.reduce(function (n, l) { return n + l.price * l.qty; }, 0),
+      shipping: (method === "shipping" && window.capbarShop) ? window.capbarShop.shippingCents() / 100 : 0
+    };
+    preview.total = preview.subtotal + preview.shipping;
+    return preview;
+  }
+
   coBtn.addEventListener("click", function () {
     if (!lines.length || busy) return;
-    if (!checkoutOn()) { coBtn.disabled = true; coBtn.textContent = "Online ordering coming soon"; return; }
-    busy = true; coBtn.disabled = true; coBtn.textContent = "Checking your cart…";
-    msgEl.hidden = true; demoEl.hidden = true;
-    var items = lines.map(function (l) { return { productId: l.productId, color: l.variantId, qty: l.qty }; });
-    fetch(API + "/api/public/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items }) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, body: b }; }); })
-      .then(function (res) {
-        busy = false;
-        var b = res.body || {};
-        if (res.ok && b.url) { window.location.href = b.url; return; }
-        if (res.ok && b.clientSecret) { try { sessionStorage.setItem("capbar_pi", JSON.stringify(b)); } catch (e) {} window.location.href = "checkout.html"; return; }
-        if (res.ok && b.demo) {
-          // Server-checked prices and quantities.
-          (b.lines || []).forEach(function (sl) {
-            var l = find(sl.variantId); if (!l) return;
-            l.price = sl.unitPrice; l.compareAt = sl.compareAt || null; delete l.problem;
-          });
-          save();
-          demoEl.hidden = false;
-          coBtn.textContent = "Check out";
-          coBtn.disabled = true;
-          dlg.querySelector(".cart-body").scrollTop = 0;
-          announce("Demo checkout. Your cart was checked: " + count() + " items, " + money.format(b.subtotal || 0) + ". Payments will go through your Stripe account once connected.");
-          return;
-        }
-        (b.lines || []).forEach(function (bad) {
-          (bad.indexes || [bad.index]).forEach(function (i) { if (lines[i]) lines[i].problem = bad.error; });
-          var l = bad.color && find(bad.color);
-          if (l) l.problem = bad.error;
-        });
-        save();
-        coBtn.textContent = "Check out";
-        showMsg(b.error || "Checkout could not be started. Please try again.");
-      })
-      .catch(function () {
-        busy = false;
-        coBtn.textContent = "Check out";
-        paint();
-        if (S.demoMode) { demoEl.hidden = false; coBtn.disabled = true; return; }
-        var mail = el("a", { href: "mailto:" + (S.email || "") + "?subject=" + encodeURIComponent("Order from the website"), text: "Email us" });
-        showMsg("Checkout could not be started. Please try again or", mail);
-      });
+    if (!checkoutOn()) {
+      try { sessionStorage.setItem("capbar_pi", JSON.stringify(orderPreview())); } catch (e) {}
+      window.location.href = "checkout.html";
+      return;
+    }
+    try { sessionStorage.setItem("capbar_pi", JSON.stringify(orderPreview())); } catch (e) {}
+    window.location.href = "checkout.html";
   });
 
   // "Add to cart" buttons outside the shop grid (e.g. the Camo section): data-cart-add="productId" data-cart-color="Color name"

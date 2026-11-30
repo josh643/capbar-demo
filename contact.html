@@ -21,7 +21,7 @@
   <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/greatvibes.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=16">
+  <link rel="stylesheet" href="css/styles.css?v=17">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -150,10 +150,10 @@
           <div class="field"><label for="cf-email">Email</label><input id="cf-email" name="email" type="email" autocomplete="email" required></div>
           <div class="field"><label for="cf-topic">What's it about?</label>
             <select id="cf-topic" name="topic">
-              <option>General question</option>
-              <option>Custom hat / design idea</option>
-              <option>Group or event order</option>
-              <option>When you open</option>
+              <option value="general">General question</option>
+              <option value="custom">Custom cap quote</option>
+              <option value="group">Group or event order</option>
+              <option value="order">An order I placed</option>
             </select>
           </div>
           <div class="field"><label for="cf-msg">Message</label><textarea id="cf-msg" name="message" rows="5" required></textarea></div>

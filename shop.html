@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Shop | The Cap Bar</title>
-  <meta name="description" content="Shop custom snapbacks, truckers, denim, vintage distressed caps and beanies from The Cap Bar in Memphis.">
+  <meta name="description" content="Shop pre-made Cap Bar collection designs. Free in-store pickup in Memphis, or shipping. Custom caps by quote.">
   <meta name="theme-color" content="#0a0a0a">
   <meta property="og:title" content="Shop | The Cap Bar">
   <meta property="og:description" content="It's not just a hat shop, it's an experience. Shop custom truckers and snapbacks from The Cap Bar.">
@@ -19,7 +19,7 @@
   <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/greatvibes.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=16">
+  <link rel="stylesheet" href="css/styles.css?v=17">
   <script src="js/shop-config.js"></script>
 </head>
 <body class="page-shop">
@@ -54,14 +54,26 @@
   <main id="top">
     <section class="page-hero">
       <p class="eyebrow">Shop</p>
-      <h1 id="shop-title">Pick your cap</h1>
-      <p class="lead">Snapbacks, truckers, denim, vintage distressed caps and beanies, finished with a Cap Bar design or one made just for you.</p>
-      <p class="shop-ship">We ship, or pick up your order locally at <a href="https://www.google.com/maps/search/?api=1&amp;query=348+South+Main+Street%2C+Memphis%2C+TN+38103" target="_blank" rel="noopener">348 South Main Street, Memphis</a>.</p>
-      <p class="shop-soon" data-checkout-soon>Online ordering coming soon. You can still visit us in the shop — custom hats in about 10 minutes.</p>
+      <h1 id="shop-title">Shop the collections</h1>
+      <p class="lead">Pre-made Cap Bar designs, ready to order. Pick up free in the store, or have your cap shipped.</p>
+      <p class="shop-fulfill" data-fulfill-blurb></p>
+      <p class="shop-proposed">Prices and the $8 shipping rate are proposed and will be confirmed before launch.</p>
+      <p class="shop-soon" data-checkout-soon>Online ordering coming soon. You can browse the designs now, then visit us at 348 South Main Street — custom hats in about 10 minutes.</p>
     </section>
 
+    <aside class="quote-band" aria-label="Custom cap quote">
+      <div class="quote-band-copy">
+        <p class="eyebrow">Made just for you</p>
+        <h2>Custom cap? Request a quote</h2>
+        <p>Bring your own idea, a logo, or a one-off design. We’ll price it and press it for you — in the store or by request.</p>
+      </div>
+      <a class="btn btn-gold" href="contact.html?topic=custom">Request a quote</a>
+    </aside>
+
     <section id="shop" class="section shop shop-page" aria-labelledby="shop-title">
-      <div id="shop-grid" class="grid"></div>
+      <nav id="shop-jump" class="coll-jump" aria-label="Filter by collection"></nav>
+      <div id="shop-grid" class="grid shop-grid"></div>
+      <p class="shop-empty" id="shop-empty" hidden>No designs in that collection yet. <button type="button" class="text-btn" data-shop-all>Show all</button></p>
       <p class="secure" data-checkout-secure hidden><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>
         Secure checkout powered by Stripe · cards, Apple Pay &amp; Google Pay</span></p>
     </section>
@@ -94,6 +106,6 @@
   <script src="js/products.js"></script>
   <script src="js/site.js"></script>
   <script src="js/cart.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/shop-ui.js"></script>
 </body>
 </html>

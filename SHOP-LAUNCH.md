@@ -3,23 +3,28 @@
 This branch is a **preview only**. It is not the live site.
 Do not merge it to `staging` or `main` until Joshua and Marlon have approved a launch.
 
-Preview URL (after this branch is pushed): https://shop-ready.capbar.pages.dev
+Preview URL: https://shop-ready.capbar.pages.dev
 
 The live showcase stays on https://capbarexperience.com (`main`) and
 https://staging.capbar.pages.dev (`staging`).
 
-## Where the shop version came from
+## What’s on this preview (30 Nov 2026)
 
-- **Git tag `store-v1`** (`63439320ff0596d604a251fafbcc8a147775fa6e`, 8 Oct 2026):
-  the full online store (cart, prices, Stripe Payment Link hooks, admin API)
-  saved the evening Marlon pivoted the site to a showcase.
-- **Branch `store-staging`** (`24906022741b1d4da952feefabbe66b81a178267`, 4 Nov 2026):
-  that shop later updated onto the October showcase, with Stripe Elements
-  (test mode), server-side prices, and `noindex`.
-- **This branch `shop-ready`** starts from current `main` (`f233e03`, 27 Nov 2026)
-  so the showcase content wins (901 Collection, varsity jacket details, photos,
-  hours, logo, follow-us, footer), and the shop pages from `store-staging` are
-  ported on top.
+- Current live showcase content from `main` (`f233e03`), including the
+  **901 Collection** rename (no longer “901 Grizz”), jacket details,
+  storefront, hours, logo and follow-us. Staging also has an unreleased
+  floating assistant; that was left off this branch on purpose.
+- The shop sells **pre-made collection designs** with real photos from the
+  site, at proposed set prices. Custom caps are quote-on-request
+  (`contact.html?topic=custom`).
+- **In-store pickup** (free, 348 South Main Street, Memphis) and
+  **shipping** (proposed $8 flat rate).
+- A **lead-time** setting in `js/shop-config.js`: “3–5 business days”
+  automatically becomes “7–10 business days” when `currentOpenOrders` is at
+  or above `volumeThreshold` (default 10). Shown on the shop, product pages,
+  cart and checkout. Edit those two numbers to bump the copy.
+- Checkout payments stay **off**. You can add designs to the cart and
+  preview pickup vs shipping totals. Nothing is charged.
 
 ## The launch switch (off by default)
 
@@ -28,14 +33,15 @@ Two things must both be on before a card can be charged. Either one alone is not
 1. **Front-end flag** in `js/shop-config.js`:
 
    ```js
-   window.CAPBAR_SHOP = { checkoutEnabled: false }
+   window.CAPBAR_SHOP = { checkoutEnabled: false, ... }
    ```
 
-   Set `checkoutEnabled: true` to show Add to cart / Check out instead of
-   “Online ordering coming soon”.
+   Set `checkoutEnabled: true` to take payment on the checkout page
+   (after pickup/shipping is chosen, and a shipping address if needed).
 
-2. **Pages Function env var** on the Cloudflare Pages project `capbar`,
-   for the `shop-ready` preview (and later, only after approval, for production):
+2. **Pages Function env vars** on the Cloudflare Pages project `capbar`,
+   for the `shop-ready` preview only at first (and later, only after
+   approval, for production):
 
    | Variable | What it does |
    | --- | --- |
@@ -48,7 +54,11 @@ Two things must both be on before a card can be charged. Either one alone is not
    Do not put keys in the repo or in chat.
 
 The function prices every line from `functions/_catalog.js` (built from
-`js/products.js`). The browser cannot set the price.
+`js/products.js`) and adds shipping from `functions/_fulfillment.js`.
+The browser cannot set the price or the shipping rate.
+
+If you change `shippingCents` in `js/shop-config.js`, update
+`functions/_fulfillment.js` to the same number and redeploy.
 
 ### After you change products or prices
 
@@ -58,52 +68,77 @@ node tools/build_catalog.mjs
 
 Commit the updated `functions/_catalog.js` with the product change.
 
-## Current catalog (from `js/products.js`)
+### Lead time
 
-These are the hats already in the saved shop catalog, used as-is:
+In `js/shop-config.js`:
 
-| Product | Price | Colors |
-| --- | --- | --- |
-| Signature Snapback | $30 | Black / Gold |
-| Custom Trucker | $25 | 12 colors |
-| Ladies Denim Hat | $25 | 28 colors |
-| Vintage Distressed Denim | $25 | Black, Charcoal, Khaki, Blue, Cranberry |
-| Design Your Own Cap · Men’s | $30 | Black snapback, Olive snapback, Woodland camo, Gray camo |
-| Design Your Own Beanie | $17 | 24 colors |
+```js
+leadTime: {
+  volumeThreshold: 10,
+  currentOpenOrders: 0, // raise this when the online queue is busy
+  standard: { shipping: "Ships in 3–5 business days", pickup: "Ready for pickup in 3–5 business days" },
+  busy:     { shipping: "Ships in 7–10 business days", pickup: "Ready for pickup in 7–10 business days" }
+}
+```
 
-Shipping vs local pickup is mentioned on the shop page (348 South Main Street,
-Memphis). Stripe Checkout is not yet configured with shipping rates or a
-pickup option — that is a launch decision.
+When `currentOpenOrders >= volumeThreshold`, every shop, product, cart and
+checkout page shows the busy copy. This is a manual, editable setting
+until real order volume can be wired up.
 
-**Not in the shop catalog yet** (showcase only): the 901 Collection varsity
-jacket (“merch coming mid-December”), The Official Cap Bar Cap, and the
-collection designs themselves (Queen Bling, Love & Peace, and the rest).
-Those need prices and a yes from Marlon before they can be sold online.
+## Catalog (proposed prices — Marlon must confirm)
+
+Finished collection caps **$30**, beanies **$20**. These are consistent
+proposed prices based on the earlier shop catalog ($25–$30 caps, $17 beanies)
+with a single finished-design price. 40 designs are for sale, each with a
+real photo from the site. Group shots and side/back-only duplicates are
+not listed as their own products (for example most Trinity photos are
+group shots, so only “I Will Trust” is a SKU today).
+
+**Coming soon (not for sale yet):** The Official Cap Bar Cap (black/gold and
+caramel trucker) and the 901 Collection truckers. The 901 varsity jacket
+stays on the homepage as merch coming mid-December and is not in the shop
+until Marlon sets a price.
+
+**Custom caps** are not add-to-cart items. The shop and product pages link
+to the contact form as a quote request.
 
 ## Checklist before going live on capbarexperience.com
 
 Nothing below should be done without Joshua’s approval, and a live merge still
 goes staging-first, then main, with a separate yes for the merge.
 
-- [ ] Marlon confirms which products are for sale, the prices, and shipping
-      vs local pickup (and any tax).
+### What Marlon must provide
+
+- [ ] Final **prices** for each design (or a yes on $30 caps / $20 beanies).
+- [ ] Which designs are actually for sale, including whether to add ones
+      that today only have group photos, The Official Cap Bar Cap, the
+      901 Collection truckers, and the varsity jacket.
+- [ ] **Shipping** rates (the preview uses a proposed $8 flat US rate) and
+      whether he wants more than one shipping option.
+- [ ] **Tax** (Stripe Tax, a manual rate, or collected in-store only).
+      Tax is not charged in this preview.
+- [ ] His **Stripe account** (his own account, or a Stripe Connect
+      destination in `STRIPE_CONNECTED_ACCOUNT`).
+- [ ] Confirmation of pickup at 348 South Main Street and the lead-time
+      wording / busy threshold.
+
+### Flip-on steps (after the above)
+
 - [ ] Catalog updated and `node tools/build_catalog.mjs` re-run.
-- [ ] Marlon’s Stripe account is connected (his own account, or a Stripe
-      Connect destination in `STRIPE_CONNECTED_ACCOUNT`).
-- [ ] Test-mode end-to-end on this preview (flag on, test keys only, no live
-      charges).
-- [ ] Set `checkoutEnabled: true` in `js/shop-config.js`.
-- [ ] Set `SHOP_CHECKOUT_ENABLED=true` on the Pages environment that will go
-      live, with the right keys. Set `SHOP_STRIPE_LIVE=true` only for live keys.
+- [ ] `functions/_fulfillment.js` matches the agreed shipping rate.
+- [ ] Test-mode end-to-end on this preview: set `checkoutEnabled: true`
+      and `SHOP_CHECKOUT_ENABLED=true` with **test keys only**. Place one
+      pickup order and one shipping order. No live charges.
+- [ ] Set `SHOP_STRIPE_LIVE=true` only when switching to live keys,
+      after the test pass.
 - [ ] Restore `robots.txt` and remove the preview `X-Robots-Tag: noindex`
-      from `_headers` so the public site can be indexed. Add `/shop` to the
-      sitemap.
+      from `_headers` so the public site can be indexed. Add `/shop` and
+      `/product` to the sitemap.
 - [ ] Take `shop-ready` out of `.github/workflows/deploy.yml`’s production
-      copy, or keep previews only, so a later push cannot surprise production.
-  The live workflow on `main` / `staging` must stay `[staging, main]` until
-      a launch merge is approved.
-- [ ] Remove the red/brown “Preview · this is not the live site” ribbon
-      (`js/site.js`).
+      copy. The live workflow on `main` / `staging` must stay
+      `[staging, main]` until a launch merge is approved.
+- [ ] Remove the “Preview · this is not the live site” ribbon (`js/site.js`)
+      and the “proposed prices / $8 shipping” note on the shop page.
 - [ ] Deploy to **staging** first (https://staging.capbar.pages.dev), get
       Marlon’s approval (relayed through Joshua), then merge to `main` only
       with a fresh yes.

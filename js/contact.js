@@ -20,8 +20,27 @@
   if (share) share.href = "mailto:" + S.email + "?subject=" + encodeURIComponent("My Cap Bar experience") +
     "&body=" + encodeURIComponent("Hi Cap Bar!\n\nHere's how my experience went:\n\n\nOK to share this on your website? (yes/no)\nName to show:\n");
 
-  // ---- contact form -> email (no server in stage 1)
+  // Prefill a custom-quote request from shop/product links (?topic=custom).
   var f = document.getElementById("contact-form");
+  if (f) {
+    var topicParam = "";
+    try { topicParam = (new URLSearchParams(location.search).get("topic") || "").toLowerCase(); } catch (e) {}
+    if (topicParam && f.topic) {
+      var opt = Array.prototype.find.call(f.topic.options, function (o) { return o.value === topicParam; });
+      if (opt) f.topic.value = opt.value;
+    }
+    if (topicParam === "custom") {
+      var heading = document.getElementById("contact-title");
+      if (heading) heading.textContent = "Request a custom cap quote";
+      var lead = document.querySelector(".contact .lead");
+      if (lead) lead.textContent = "Tell us about the cap you want — style, colors, a patch idea or a logo. We'll get back to you with a quote.";
+      if (f.message && !f.message.value) {
+        f.message.placeholder = "What kind of cap, which colors, and any design or logo notes…";
+      }
+    }
+  }
+
+  // ---- contact form -> email (no server in stage 1)
   if (f) f.addEventListener("submit", function (e) {
     e.preventDefault();
     var name = f.name.value.trim(), email = f.email.value.trim(), topic = f.topic.value, msg = f.message.value.trim();
@@ -29,7 +48,8 @@
     if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !msg) {
       out.textContent = "Please add your name, a valid email and a message."; return;
     }
-    var subject = topic + " from " + name;
+    var topicLabel = (f.topic.options[f.topic.selectedIndex] && f.topic.options[f.topic.selectedIndex].text) || topic;
+    var subject = topicLabel + " from " + name;
     var body = msg + "\n\n— " + name + "\n" + email;
     window.location.href = "mailto:" + S.email + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
     out.textContent = "Thanks! Your email app should open with the message ready to send.";
