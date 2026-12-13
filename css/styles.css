@@ -623,6 +623,16 @@ html.cart-is-open { overflow: hidden; }
 .footer-hours { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: -8px 0 18px; font-size: 14px; color: rgba(255,255,255,.75); text-align: center; }
 .footer-hours svg { color: var(--gold); flex: none; }
 
+/* Winter season: appointments only (Marlon Dec 14; replaces the store hours) */
+.appointments-section { padding-top: 40px; padding-bottom: 20px; }
+.appointments-card { max-width: 560px; margin: 0 auto; text-align: center; }
+.appointments-card h2 { margin: 4px 0 18px; }
+.appointments-flyer { display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid rgba(212,175,90,.45); }
+.appointments-note { margin: 16px 0 14px; color: rgba(255,255,255,.85); }
+.appointments-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+@media (max-width: 600px) { .appointments-links .btn { width: 100%; } }
+.ci-note { margin: 2px 0 0; }
+
 /* Follow us (Marlon Oct 15) */
 .follow-section { padding-top: 56px; padding-bottom: 56px; }
 .follow-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
