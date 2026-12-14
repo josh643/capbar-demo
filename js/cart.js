@@ -2,21 +2,33 @@
    - Header cart button with a count on every page.
    - Cart drawer: change quantity, remove, subtotal (sale prices, regular prices struck through), check out.
    - Checkout sends only product + color + quantity. The admin server prices every line from its own
-     database and creates one Stripe Checkout. In demo mode it answers with a demo confirmation. */
+     database and creates one Stripe Checkout. In demo mode it answers with a demo confirmation.
+   - EWS POS (js/pos-catalog.js loaded the POS catalog): lines also keep the POS product id and the exact
+     option name ({ productId, variant, qty }); checkout.html sends those to the POS (js/pos-checkout.js). */
 (function () {
   "use strict";
   var KEY = "capbar_cart_v1";
   var API = ""; // same-origin Pages Function when checkout is on
   var MAX_QTY = 10;
   var S = window.CAPBAR_SETTINGS || {};
-  var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2, minimumFractionDigits: 0 });
-  function checkoutOn() { return !!(window.CAPBAR_SHOP && window.CAPBAR_SHOP.checkoutEnabled); }
+  var whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  var exact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var money = { format: function (n) { n = Number(n) || 0; return Math.round(n * 100) % 100 === 0 ? whole.format(n) : exact.format(n); } };
+  function checkoutOn() {
+    if (window.capbarShop && window.capbarShop.checkoutEnabled) return window.capbarShop.checkoutEnabled();
+    return !!(window.CAPBAR_SHOP && window.CAPBAR_SHOP.checkoutEnabled);
+  }
+  function posLive() { return !!(window.capbarShop && window.capbarShop.posLive && window.capbarShop.posLive()); }
 
   function slug(s) {
     return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
   }
   // Same color id the admin uses (product id + "--" + color slug), for the js/products.js fallback.
-  function colorId(p, c) { return c.id || (p.id + "--" + (slug(c.name) || "color")).slice(0, 70); }
+  // POS option ids are only unique inside one product, so POS lines are keyed product id + "--" + option id.
+  function colorId(p, c) {
+    if (p.pos) return p.id + "--" + (c.id || slug(c.name) || "default");
+    return c.id || (p.id + "--" + (slug(c.name) || "color")).slice(0, 70);
+  }
   // Thumbnail rule: only the chosen color's OWN picture (photo or tinted mockup). A color with no
   // picture gets the neutral product picture, grayed out, with that color's swatch chip on top.
   var IMG_V = 2;
@@ -59,6 +71,11 @@
   // ---------------------------------------------------------------- catalog (for prices, photos, stock)
   var catalogPromise = null;
   function catalog() {
+    var pos = window.capbarPos;
+    if (pos && pos.configured()) {
+      // EWS POS: wait for (or start) the POS catalog; falls back to the static list by itself.
+      return pos.ready().then(function () { return window.CAPBAR_PRODUCTS || []; });
+    }
     if (catalogPromise) return catalogPromise;
     var fallback = function () { return window.CAPBAR_PRODUCTS || []; };
     catalogPromise = new Promise(function (resolve) {
@@ -89,26 +106,44 @@
     return null;
   }
   function snapshot(p, c) {
-    return {
+    var s = {
       productId: p.id, variantId: colorId(p, c), name: p.name, color: c.name,
-      price: Number(p.price), compareAt: p.compareAt && p.compareAt > p.price ? Number(p.compareAt) : null,
+      price: Number(c && c.price != null ? c.price : p.price), compareAt: p.compareAt && p.compareAt > p.price ? Number(p.compareAt) : null,
       image: (c && (c.image || (p.colors && p.colors.length === 1 && p.image))) || "", base: p.image || "", imgv: IMG_V, swatch: c.swatch || "", stock: c.stock == null ? null : Number(c.stock),
     };
+    if (p.pos) { s.pos = true; s.variant = c.variant == null ? null : String(c.variant); }
+    return s;
   }
   // Refresh saved lines from the current catalog (price changes, sold out, photo changes).
   function refresh() {
     return catalog().then(function (products) {
+      var live = posLive();
       lines.forEach(function (l) {
+        // A POS line can only be checked against the POS catalog; if it didn't load here, keep the line as saved.
+        if (l.pos && !live) return;
         var hit = locate(products, l.productId, l.variantId);
         if (!hit || !hit.c) { l.problem = "No longer available."; return; }
         var s = snapshot(hit.p, hit.c);
         l.name = s.name; l.color = s.color; l.price = s.price; l.compareAt = s.compareAt; l.image = s.image; l.base = s.base; l.imgv = s.imgv; l.swatch = s.swatch; l.stock = s.stock;
-        if (hit.c.soldOut) l.problem = "Sold out.";
+        if (s.pos) { l.pos = true; l.variant = s.variant; }
+        if (hit.c.soldOut || hit.p.soldOut) l.problem = "Sold out.";
         else if (l.stock != null && l.qty > l.stock) l.problem = "Only " + l.stock + " left.";
         else delete l.problem;
       });
       save();
+      return lines.slice();
     });
+  }
+  // The POS said a line is short (409 out_of_stock at checkout): flag it so the buyer can fix the cart.
+  function markStock(productId, variant, left) {
+    var n = typeof left === "number" && isFinite(left) && left > 0 ? Math.floor(left) : 0;
+    lines.forEach(function (l) {
+      if (l.productId !== productId) return;
+      if ((l.variant == null ? "" : l.variant) !== (variant == null ? "" : String(variant))) return;
+      l.stock = n;
+      l.problem = n > 0 ? "Only " + n + " left." : "Sold out.";
+    });
+    save();
   }
 
   // ---------------------------------------------------------------- public API
@@ -143,7 +178,12 @@
     save();
     if (l) announce("Removed " + l.name + " (" + l.color + ").");
   }
-  window.CapBarCart = { add: add, open: open, count: count, lines: function () { return lines.slice(); }, clear: function () { lines = []; save(); } };
+  var listeners = [];
+  window.CapBarCart = {
+    add: add, open: open, count: count, lines: function () { return lines.slice(); }, clear: function () { lines = []; save(); },
+    setQty: setQty, remove: remove, refresh: refresh, markStock: markStock, method: method,
+    onChange: function (fn) { if (typeof fn === "function") listeners.push(fn); }
+  };
 
   // ---------------------------------------------------------------- header buttons + live region
   var live = el("div", { class: "sr-only", role: "status", "aria-live": "polite" });
@@ -183,15 +223,16 @@
       '<div class="cart-foot">' +
         '<fieldset class="cart-fulfill">' +
           '<legend>How do you want to get your order?</legend>' +
-          '<label class="fulfill-opt"><input type="radio" name="cart-fulfill" value="pickup" checked> <span><strong>In-store pickup</strong> · Free<br><span class="fulfill-sub">348 South Main Street, Memphis</span></span></label>' +
-          '<label class="fulfill-opt"><input type="radio" name="cart-fulfill" value="shipping"> <span><strong>Shipping</strong> · <span data-ship-rate></span><br><span class="fulfill-sub">Proposed flat rate, confirmed before launch</span></span></label>' +
+          '<label class="fulfill-opt" data-fulfill-opt="pickup"><input type="radio" name="cart-fulfill" value="pickup" checked> <span><strong>In-store pickup</strong> · Free<br><span class="fulfill-sub">348 South Main Street, Memphis</span></span></label>' +
+          '<label class="fulfill-opt" data-fulfill-opt="shipping"><input type="radio" name="cart-fulfill" value="shipping"> <span><strong>Shipping</strong> · <span data-ship-rate></span><br><span class="fulfill-sub" data-ship-sub>Proposed flat rate, confirmed before launch</span></span></label>' +
         '</fieldset>' +
         '<p class="cart-lead" data-cart-lead></p>' +
         '<div class="cart-sub"><span>Subtotal</span><span class="cart-subtotal"></span></div>' +
         '<div class="cart-ship-row" data-ship-row hidden><span>Shipping</span><span data-ship-amount></span></div>' +
-        '<div class="cart-total-row"><span>Total</span><span class="cart-total"></span></div>' +
+        '<div class="cart-ship-row" data-tax-row hidden><span data-tax-label>Est. tax</span><span data-tax-amount></span></div>' +
+        '<div class="cart-total-row"><span data-total-label>Total</span><span class="cart-total"></span></div>' +
         '<button class="btn btn-gold btn-block cart-checkout" type="button">Check out</button>' +
-        '<p class="co-fine cart-fine">Secure checkout powered by Stripe · cards, Apple Pay &amp; Google Pay</p>' +
+        '<p class="co-fine cart-fine" data-cart-fine>Secure checkout powered by Stripe · cards, Apple Pay &amp; Google Pay</p>' +
         '<button class="btn btn-ghost btn-block" type="button" data-close>Keep shopping</button>' +
       '</div>' +
     '</div>';
@@ -209,6 +250,16 @@
     try { var v = localStorage.getItem(FULFILL_KEY); if (v === "shipping" || v === "pickup") return v; } catch (e) {}
     return "pickup";
   }
+  // The choice that applies right now (the POS may offer pickup only, or shipping only).
+  function method() {
+    var sh = window.capbarShop;
+    var canShip = !sh || !sh.shipOffered || sh.shipOffered();
+    var canPickup = !sh || !sh.pickupOffered || sh.pickupOffered();
+    var v = fulfillment();
+    if (v === "shipping" && !canShip) return "pickup";
+    if (v === "pickup" && !canPickup && canShip) return "shipping";
+    return v;
+  }
   function setFulfillment(v) {
     v = v === "shipping" ? "shipping" : "pickup";
     try { localStorage.setItem(FULFILL_KEY, v); } catch (e) {}
@@ -219,11 +270,34 @@
     r.addEventListener("change", function () { if (r.checked) setFulfillment(r.value); });
   });
   (function initFulfill() {
-    var v = fulfillment();
+    var v = method();
     dlg.querySelectorAll('input[name="cart-fulfill"]').forEach(function (r) { r.checked = r.value === v; });
     var rate = window.capbarShop ? window.capbarShop.money(window.capbarShop.shippingCents()) : "$8.00";
     dlg.querySelectorAll("[data-ship-rate]").forEach(function (n) { n.textContent = rate; });
   })();
+  // Shipping rate, pickup/ship choices, tax estimate and fine print follow the POS once it has answered.
+  function paintFulfill() {
+    var sh = window.capbarShop;
+    if (!sh) return;
+    var live = posLive();
+    var v = method();
+    var canShip = !sh.shipOffered || sh.shipOffered();
+    var canPickup = !sh.pickupOffered || sh.pickupOffered();
+    var shipOpt = dlg.querySelector('[data-fulfill-opt="shipping"]');
+    var pickOpt = dlg.querySelector('[data-fulfill-opt="pickup"]');
+    if (shipOpt) shipOpt.hidden = !canShip;
+    if (pickOpt) pickOpt.hidden = !canPickup;
+    dlg.querySelectorAll('input[name="cart-fulfill"]').forEach(function (r) { r.checked = r.value === v; });
+    dlg.querySelectorAll("[data-ship-rate]").forEach(function (n) { n.textContent = sh.money(sh.shippingCents()); });
+    var sub = dlg.querySelector("[data-ship-sub]");
+    if (sub) sub.textContent = live ? "Flat rate · US addresses only" : "Proposed flat rate, confirmed before launch";
+    var fine = dlg.querySelector("[data-cart-fine]");
+    if (fine) fine.textContent = live
+      ? "Estimate · final total shown on the secure checkout page (Stripe: cards, Apple Pay & Google Pay)"
+      : "Secure checkout powered by Stripe · cards, Apple Pay & Google Pay";
+    var label = dlg.querySelector("[data-total-label]");
+    if (label) label.textContent = live ? "Estimated total" : "Total";
+  }
 
   function priceNode(l, unit) {
     var n = el("span", { class: "cl-money" });
@@ -291,22 +365,34 @@
     subEl.textContent = "";
     if (reg > sub + 0.001) subEl.appendChild(el("s", { text: money.format(reg) }));
     subEl.appendChild(el("strong", { text: money.format(sub) }));
-    var method = fulfillment();
-    var shipCents = (window.capbarShop && method === "shipping") ? window.capbarShop.shippingCents() : 0;
+    paintFulfill();
+    var how = method();
+    var shipCents = (window.capbarShop && how === "shipping") ? window.capbarShop.shippingCents() : 0;
     var shipRow = dlg.querySelector("[data-ship-row]");
     var shipAmt = dlg.querySelector("[data-ship-amount]");
     var totalEl = dlg.querySelector(".cart-total");
-    if (shipRow) shipRow.hidden = method !== "shipping";
+    if (shipRow) shipRow.hidden = how !== "shipping";
     if (shipAmt) shipAmt.textContent = money.format(shipCents / 100);
-    if (totalEl) totalEl.textContent = money.format(sub + shipCents / 100);
+    // POS: estimated sales tax on the items (the secure checkout page shows the final total).
+    var bps = posLive() && window.capbarShop.taxBps ? window.capbarShop.taxBps() : 0;
+    var taxCents = bps > 0 ? Math.round(Math.round(sub * 100) * bps / 10000) : 0;
+    var taxRow = dlg.querySelector("[data-tax-row]");
+    if (taxRow) taxRow.hidden = !taxCents;
+    var taxLabel = dlg.querySelector("[data-tax-label]");
+    if (taxLabel) taxLabel.textContent = "Est. tax (" + (bps / 100).toFixed(2).replace(/\.?0+$/, "") + "%)";
+    var taxAmt = dlg.querySelector("[data-tax-amount]");
+    if (taxAmt) taxAmt.textContent = money.format(taxCents / 100);
+    if (totalEl) totalEl.textContent = money.format(sub + shipCents / 100 + taxCents / 100);
     var lead = dlg.querySelector("[data-cart-lead]");
-    if (lead && window.capbarShop) lead.textContent = window.capbarShop.leadTime(method);
+    if (lead && window.capbarShop) lead.textContent = window.capbarShop.leadTime(how);
     if (!checkoutOn()) {
       coBtn.disabled = false;
       coBtn.textContent = "Preview total";
     } else {
       coBtn.disabled = lines.some(function (l) { return !!l.problem && !/^Only/.test(l.problem); }) || busy;
+      if (!busy) coBtn.textContent = "Check out";
     }
+    listeners.forEach(function (fn) { try { fn(lines.slice()); } catch (e) { /* a listener's bug must not break the cart */ } });
   }
 
   var busy = false;
@@ -335,14 +421,14 @@
   }
 
   function orderPreview() {
-    var method = fulfillment();
+    var how = method();
     var preview = {
       preview: true,
-      fulfillment: method,
+      fulfillment: how,
       items: lines.map(function (l) { return { productId: l.productId, color: l.variantId, qty: l.qty }; }),
       lines: lines.map(function (l) { return { variantId: l.variantId, name: l.name + (l.color && l.color !== "As shown" ? " · " + l.color : ""), qty: l.qty, unitPrice: l.price }; }),
       subtotal: lines.reduce(function (n, l) { return n + l.price * l.qty; }, 0),
-      shipping: (method === "shipping" && window.capbarShop) ? window.capbarShop.shippingCents() / 100 : 0
+      shipping: (how === "shipping" && window.capbarShop) ? window.capbarShop.shippingCents() / 100 : 0
     };
     preview.total = preview.subtotal + preview.shipping;
     return preview;

@@ -9,21 +9,165 @@
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="images/favicon.png" type="image/png" sizes="64x64">
   <link rel="icon" href="images/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/styles.css?v=18">
-  <script src="js/shop-config.js"></script>
+  <link rel="stylesheet" href="css/styles.css?v=19">
+  <script src="js/shop-config.js?v=19"></script>
 </head>
 <body class="thanks-page">
   <main class="thanks">
     <img src="images/logo.svg" alt="The Cap Bar" width="160" height="160">
-    <h1>Thank you for your order!</h1>
+    <h1 id="ty-title">Thank you for your order!</h1>
     <p class="hero-script">It's not just a hat, it's an experience.</p>
-    <p class="lead">Your payment went through and a receipt is on its way to your email. We'll be in touch about your hat soon.</p>
-    <a class="btn btn-gold" href="index.html">Back to The Cap Bar</a>
+    <p class="lead" id="ty-lead">Your payment went through and a receipt is on its way to your email. We'll be in touch about your hat soon.</p>
+    <div id="ty-order" class="thanks-order" hidden>
+      <p class="thanks-num" id="ty-num"></p>
+      <div id="ty-items"></div>
+      <p class="co-row co-total"><strong>Total</strong> <strong id="ty-total"></strong></p>
+      <p class="thanks-fine" id="ty-fine" hidden></p>
+    </div>
+    <a class="btn btn-gold" id="ty-btn" href="index.html">Back to The Cap Bar</a>
   </main>
+  <script src="js/pos-catalog.js?v=19" data-lazy></script>
   <script>
     if (/[?&](session_id|payment_intent)=/.test(location.search)) {
       try { localStorage.removeItem("capbar_cart_v1"); sessionStorage.removeItem("capbar_pi"); } catch (e) {}
     }
+  </script>
+  <script>
+  /* EWS POS: Stripe sends the buyer back here as ?order=<token>&paid=1 (or &canceled=1).
+     Show the order and its status from the POS, and empty the cart once it is paid. */
+  (function () {
+    "use strict";
+    var q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    var token = (q.get("order") || "").trim();
+    if (!/^[A-Za-z0-9_-]{6,200}$/.test(token)) token = "";
+    var canceled = q.get("canceled") === "1";
+    if (!token && !canceled) return; // plain thank-you page, as before
+
+    var title = document.getElementById("ty-title");
+    var lead = document.getElementById("ty-lead");
+    var box = document.getElementById("ty-order");
+    var btn = document.getElementById("ty-btn");
+    var shop = window.capbarShop;
+    var pos = window.capbarPos;
+
+    if (canceled) {
+      document.title = "Checkout canceled | The Cap Bar";
+      title.textContent = "Checkout canceled";
+      lead.textContent = "Checkout canceled — your cart is still here. Nothing was charged.";
+      btn.textContent = "Back to your cart";
+      btn.href = "shop.html#cart";
+      return;
+    }
+
+    var STOP = { paid: 1, preparing: 1, ready: 1, handed_over: 1, canceled: 1 };
+    var PAID = { paid: 1, preparing: 1, ready: 1, handed_over: 1 };
+    var MAX_TRIES = 30; // every 4 s: about 2 minutes
+    var tries = 0;
+    var last = null;
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem("capbar_pos_order") || "null"); } catch (e) { saved = null; }
+    if (saved && saved.token !== token) saved = null;
+
+    function num(x) { var n = Number(x); return x !== null && x !== "" && isFinite(n) ? n : null; }
+    function first() { for (var i = 0; i < arguments.length; i++) { var n = num(arguments[i]); if (n !== null) return n; } return null; }
+    function fmt(c, cur) {
+      try { return new Intl.NumberFormat("en-US", { style: "currency", currency: String(cur || "usd").toUpperCase() }).format(c / 100); }
+      catch (e) { return shop ? shop.money(c) : "$" + (c / 100).toFixed(2); }
+    }
+    function row(left, right) {
+      var r = document.createElement("p"); r.className = "co-line";
+      var a = document.createElement("span"); a.textContent = left;
+      var b = document.createElement("span"); b.textContent = right;
+      r.appendChild(a); r.appendChild(b);
+      return r;
+    }
+    function statusLine(st, ship) {
+      switch (st) {
+        case "payment_pending": return "Confirming your payment…";
+        case "paid": return "Paid — we'll get it ready";
+        case "preparing": return "Paid — we're getting it ready";
+        case "ready": return ship ? "Packed and ready to ship" : "Ready for pickup";
+        case "handed_over": return ship ? "Shipped — it's on its way" : "Picked up — enjoy your cap!";
+        case "canceled": return "This order was canceled — no charge was made";
+      }
+      return "Checking your order…";
+    }
+    function clearCart() {
+      try {
+        localStorage.removeItem("capbar_cart_v1");
+        sessionStorage.removeItem("capbar_pi");
+        sessionStorage.removeItem("capbar_pos_order");
+      } catch (e) {}
+    }
+
+    function render(o) {
+      last = o;
+      var cur = o.shop && o.shop.currency;
+      var ship = o.fulfillment === "ship" || o.fulfillment === "shipping";
+      if (o.status === "canceled") title.textContent = "Order canceled";
+      lead.textContent = statusLine(o.status, ship);
+      var numEl = document.getElementById("ty-num");
+      numEl.textContent = o.order_number != null && o.order_number !== "" ? "Order #" + o.order_number : "";
+      var items = document.getElementById("ty-items");
+      items.textContent = "";
+      (Array.isArray(o.items) ? o.items : []).forEach(function (it) {
+        if (!it || typeof it !== "object") return;
+        var qty = Math.max(1, Math.round(first(it.qty, it.quantity) || 1));
+        var name = String(it.name || it.product_name || it.title || "Item");
+        var opt = it.variant || it.option || it.variant_name || "";
+        var each = first(it.price_cents, it.unit_cents, it.unit_price_cents);
+        var amt = first(it.line_cents, it.total_cents, it.amount_cents, each === null ? null : each * qty);
+        items.appendChild(row(qty + " × " + name + (opt ? " (" + opt + ")" : ""), amt === null ? "" : fmt(amt, cur)));
+      });
+      var shipC = num(o.ship_cents);
+      if (ship && shipC !== null && shipC > 0) items.appendChild(row("Shipping", fmt(shipC, cur)));
+      var total = first(o.total, o.total_cents);
+      document.getElementById("ty-total").textContent = total === null ? "" : fmt(total, cur);
+      document.getElementById("ty-total").parentNode.hidden = total === null;
+      var fine = document.getElementById("ty-fine");
+      var notes = [];
+      if (PAID[o.status] && o.status !== "handed_over" && shop) notes.push(ship ? shop.leadTime("shipping") + "." : shop.leadTime("pickup") + " at 348 South Main Street, Memphis.");
+      if (o.livemode === false) notes.push("Test order — no real card was charged.");
+      fine.textContent = notes.join(" ");
+      fine.hidden = !notes.length;
+      box.hidden = false;
+      if (PAID[o.status]) clearCart();
+    }
+
+    function stillWaiting() {
+      if (last && STOP[last.status]) return;
+      lead.textContent = last
+        ? "We're still confirming your payment. If you paid, your receipt is on its way by email — please don't pay twice."
+        : "We couldn't load your order just now. If you paid, your receipt is on its way by email.";
+      if (saved && /^https:\/\//i.test(saved.status_url || "")) {
+        btn.textContent = "Check your order status";
+        btn.href = saved.status_url;
+      }
+    }
+    function next() {
+      if (tries >= MAX_TRIES) { stillWaiting(); return; }
+      setTimeout(poll, 4000);
+    }
+    function poll() {
+      tries++;
+      pos.request("GET", "order-status/" + encodeURIComponent(token), null, { timeout: 8000 }).then(function (res) {
+        if (res.ok && res.json && res.body.status) {
+          render(res.body);
+          if (STOP[res.body.status]) return;
+        } else if (res.status === 404 && res.json) {
+          lead.textContent = "We couldn't find that order. If you paid, your receipt is on its way by email.";
+          return;
+        }
+        next();
+      }, next);
+    }
+
+    if (saved && saved.order_number) { document.getElementById("ty-num").textContent = "Order #" + saved.order_number; }
+    lead.textContent = "Confirming your payment…";
+    if (!pos) { stillWaiting(); return; }
+    poll();
+  })();
   </script>
 </body>
 </html>

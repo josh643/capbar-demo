@@ -1,9 +1,14 @@
-/* Shop grid and product pages for pre-made collection designs. */
+/* Shop grid and product pages for pre-made collection designs.
+   Products come from window.CAPBAR_PRODUCTS: the static js/products.js list, or the EWS POS
+   catalog when js/pos-catalog.js loaded it (it sets window.CAPBAR_READY; we render after it). */
 (function () {
   "use strict";
-  var PRODUCTS = window.CAPBAR_PRODUCTS || [];
+  var PRODUCTS = [];
   var shop = window.capbarShop || {};
-  var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  var whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  var exact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // $30 stays "$30"; POS prices with cents show them ("$12.50").
+  var money = { format: function (n) { n = Number(n) || 0; return Math.round(n * 100) % 100 === 0 ? whole.format(n) : exact.format(n); } };
 
   function checkoutOn() { return shop.checkoutEnabled ? shop.checkoutEnabled() : !!(window.CAPBAR_SHOP && window.CAPBAR_SHOP.checkoutEnabled); }
   function qs(sel, root) { return (root || document).querySelector(sel); }
@@ -31,11 +36,23 @@
     var img = el("img", { src: wide ? srcFull : srcSm, alt: alt || "", width: wide ? "900" : "720", height: wide ? "900" : "720", loading: wide ? "eager" : "lazy", decoding: "async" });
     return el("picture", null, [el("source", { type: "image/webp", srcset: wide ? srcFull : srcSm }), img]);
   }
+  function isSoldOut(p) {
+    if (p.soldOut) return true;
+    return !!(p.colors && p.colors.length && p.colors.every(function (c) { return c.soldOut; }));
+  }
+  function lowStock(c) { return c && !c.soldOut && typeof c.left === "number" && c.left >= 1 && c.left <= 5 ? c.left : 0; }
   function leadCopy() {
     var pickup = shop.leadTime ? shop.leadTime("pickup") : "Ready for pickup in 3–5 business days";
     var ship = shop.leadTime ? shop.leadTime("shipping") : "Ships in 3–5 business days";
     var rate = shop.shippingCents ? shop.money(shop.shippingCents()) : "$8.00";
-    return "Free in-store pickup at 348 South Main Street, Memphis · " + pickup + ". Or ship for " + rate + " · " + ship + ".";
+    var live = shop.posLive ? shop.posLive() : false;
+    var canShip = shop.shipOffered ? shop.shipOffered() : true;
+    var canPickup = shop.pickupOffered ? shop.pickupOffered() : true;
+    if (!live) return "Free in-store pickup at 348 South Main Street, Memphis · " + pickup + ". Or ship for " + rate + " · " + ship + ".";
+    var out = [];
+    if (canPickup) out.push("Free in-store pickup at 348 South Main Street, Memphis · " + pickup + ".");
+    if (canShip) out.push((canPickup ? "Or ship within the US for " : "Ships within the US for ") + rate + " · " + ship + ".");
+    return out.join(" ");
   }
 
   function fillFulfillBlurbs() {
@@ -72,20 +89,24 @@
   }
 
   function renderCard(p) {
+    var soldOut = !p.comingSoon && isSoldOut(p);
     var alt = (p.colors[0] && p.colors[0].alt) || p.description || p.name;
     var media = el("div", { class: "card-media card-media-contain" }, [picture(p.image, p.imageFull, alt, false)]);
     if (p.comingSoon) media.appendChild(el("span", { class: "card-tag", text: "Coming soon" }));
+    else if (soldOut) media.appendChild(el("span", { class: "card-tag", text: "Sold out" }));
     var href = "product.html?id=" + encodeURIComponent(p.id);
     var title = el("h3", null, [el("a", { href: href, text: p.name })]);
-    return el("article", { class: "card shop-card" + (p.comingSoon ? " is-soon" : "") }, [
+    var cta;
+    if (p.comingSoon) cta = el("a", { class: "btn btn-ghost btn-block", href: href, text: "Coming soon" });
+    else if (soldOut) cta = el("a", { class: "btn btn-ghost btn-block", href: href, text: "Sold out", "aria-label": p.name + " is sold out" });
+    else cta = el("a", { class: "btn btn-gold btn-block", href: href, text: checkoutOn() ? "View · " + money.format(p.price) : "View this cap" });
+    return el("article", { class: "card shop-card" + (p.comingSoon ? " is-soon" : "") + (soldOut ? " is-sold" : "") }, [
       el("a", { class: "card-media-link", href: href, "aria-hidden": "true", tabindex: "-1" }, [media]),
       el("div", { class: "card-body" }, [
         el("p", { class: "card-collection", text: p.collection }),
         el("div", { class: "card-head" }, [title, el("p", { class: "price", text: money.format(p.price) })]),
         el("p", { class: "card-style", text: p.style }),
-        p.comingSoon
-          ? el("a", { class: "btn btn-ghost btn-block", href: href, text: "Coming soon" })
-          : el("a", { class: "btn btn-gold btn-block", href: href, text: checkoutOn() ? "View · " + money.format(p.price) : "View this cap" })
+        cta
       ])
     ]);
   }
@@ -93,6 +114,7 @@
   function renderGrid() {
     if (!grid) return;
     grid.textContent = "";
+    grid.removeAttribute("aria-busy");
     var list = PRODUCTS.filter(function (p) { return !filter || p.collectionId === filter; });
     list.forEach(function (p) { grid.appendChild(renderCard(p)); });
     if (empty) empty.hidden = list.length > 0;
@@ -119,7 +141,9 @@
       if (missing) missing.hidden = false;
       return;
     }
-    var state = { color: p.colors[0] };
+    var soldOutAll = !p.comingSoon && isSoldOut(p);
+    var state = { color: p.colors.filter(function (c) { return !c.soldOut; })[0] || p.colors[0] };
+    function unitPrice() { return state.color && state.color.price != null ? Number(state.color.price) : p.price; }
     document.title = p.name + " | The Cap Bar";
     var crumb = qs("[data-crumb-collection]");
     if (crumb) {
@@ -141,15 +165,21 @@
         swatches.textContent = "";
         p.colors.forEach(function (c) {
           var on = c === state.color;
-          var b = el("button", { class: "swatch-card" + (on ? " is-on" : ""), type: "button", role: "radio", "aria-checked": on ? "true" : "false" }, [
+          var low = lowStock(c);
+          var note = c.soldOut ? "Sold out" : (low ? "Only " + low + " left" : "");
+          var b = el("button", { class: "swatch-card" + (on ? " is-on" : "") + (c.soldOut ? " is-sold" : ""), type: "button", role: "radio", "aria-checked": on ? "true" : "false", disabled: !!c.soldOut }, [
             el("img", { src: c.image, alt: "", width: "72", height: "72" }),
-            el("span", { text: c.name })
+            note
+              ? el("span", null, [el("span", { class: "swatch-name", text: c.name }), el("span", { class: "swatch-note" + (c.soldOut ? "" : " is-low"), text: note })])
+              : el("span", { text: c.name })
           ]);
           b.addEventListener("click", function () {
+            if (c.soldOut) return;
             state.color = c;
             mediaWrap.textContent = "";
             mediaWrap.appendChild(media());
             paintSwatches();
+            paintBuy();
           });
           swatches.appendChild(b);
         });
@@ -158,16 +188,22 @@
     }
 
     var buy = el("button", { class: "btn btn-gold btn-block", type: "button" });
+    var priceEl = el("p", { class: "price product-price", text: money.format(unitPrice()) });
+    var stockNote = el("p", { class: "stock-note", role: "status" });
     function paintBuy() {
+      priceEl.textContent = money.format(unitPrice());
+      var low = lowStock(state.color);
+      stockNote.textContent = soldOutAll ? "Sold out for now. Check back soon, or visit us in the shop." : (low ? "Only " + low + " left" : "");
+      stockNote.hidden = !stockNote.textContent;
       if (p.comingSoon) {
         buy.disabled = true;
         buy.textContent = "Coming soon";
         buy.setAttribute("aria-label", p.name + " is coming soon");
         return;
       }
-      buy.disabled = !!(state.color && state.color.soldOut);
-      buy.textContent = buy.disabled ? "Sold out" : "Add to cart · " + money.format(p.price);
-      buy.setAttribute("aria-label", buy.disabled ? p.name + " is sold out" : "Add " + p.name + " to cart, " + money.format(p.price));
+      buy.disabled = soldOutAll || !!(state.color && state.color.soldOut);
+      buy.textContent = buy.disabled ? "Sold out" : "Add to cart · " + money.format(unitPrice());
+      buy.setAttribute("aria-label", buy.disabled ? p.name + " is sold out" : "Add " + p.name + " to cart, " + money.format(unitPrice()));
     }
     paintBuy();
     buy.addEventListener("click", function () {
@@ -178,11 +214,12 @@
     var info = el("div", { class: "product-info" }, [
       el("p", { class: "eyebrow", text: p.collection }),
       el("h1", { text: p.name }),
-      el("p", { class: "price product-price", text: money.format(p.price) }),
+      priceEl,
       el("p", { class: "product-style", text: p.style }),
-      el("p", { class: "product-desc", text: p.description }),
+      p.description ? el("p", { class: "product-desc", text: p.description }) : null,
       swatches,
       el("p", { class: "product-lead", text: leadCopy() }),
+      stockNote,
       p.comingSoon ? el("p", { class: "shop-soon", text: "This design is not for sale yet. Check back, or request a custom quote." }) : null,
       checkoutOn() || p.comingSoon ? null : el("p", { class: "shop-soon", text: "Online ordering coming soon. You can still visit us in the shop." }),
       buy,
@@ -195,7 +232,23 @@
     productRoot.removeAttribute("aria-busy");
   }
 
-  fillFulfillBlurbs();
-  if (grid) { renderJump(); renderGrid(); }
-  if (productRoot) renderProduct();
+  var started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    PRODUCTS = window.CAPBAR_PRODUCTS || [];
+    fillFulfillBlurbs();
+    if (grid) { renderJump(); renderGrid(); }
+    if (productRoot) renderProduct();
+  }
+  var ready = window.CAPBAR_READY;
+  if (ready && typeof ready.then === "function") {
+    if (grid && !grid.children.length) {
+      grid.setAttribute("aria-busy", "true");
+      grid.appendChild(el("p", { class: "shop-loading", role: "status", text: "Loading caps…" }));
+    }
+    ready.then(start, start);
+  } else {
+    start();
+  }
 })();

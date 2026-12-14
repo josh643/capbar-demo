@@ -6,14 +6,15 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Checkout | The Cap Bar</title>
   <link rel="icon" href="images/favicon.png">
-  <link rel="stylesheet" href="css/styles.css?v=18">
-  <script src="js/shop-config.js"></script>
+  <link rel="stylesheet" href="css/styles.css?v=19">
+  <script src="js/shop-config.js?v=19"></script>
 </head>
 <body class="page-checkout">
   <div id="co-banner" class="co-soon" role="note">Online ordering coming soon</div>
   <main class="co-wrap">
     <a href="shop.html">&larr; Back to shop</a>
     <h1>Checkout</h1>
+    <p id="co-loading" class="co-lead" role="status">Loading your cart…</p>
     <div id="empty" hidden>
       <p>Your cart is empty. Go back to the shop to pick a cap.</p>
       <p><a class="btn btn-gold" href="shop.html">Back to the shop</a></p>
@@ -46,9 +47,41 @@
         <p id="msg" role="alert" hidden></p>
       </form>
     </div>
+    <!-- EWS POS checkout (js/pos-checkout.js): shown only when the POS catalog is connected -->
+    <div id="pos-co" class="pos-co" hidden>
+      <ul id="pos-lines" class="cart-lines" aria-label="Items in your cart"></ul>
+      <p class="co-row"><span>Subtotal</span> <span id="pos-subtotal"></span></p>
+      <p class="co-row" id="pos-ship-row" hidden><span>Shipping</span> <span id="pos-ship-amt"></span></p>
+      <p class="co-row" id="pos-tax-row" hidden><span id="pos-tax-label">Est. tax</span> <span id="pos-tax-amt"></span></p>
+      <p class="co-row co-total"><strong>Estimated total</strong> <strong id="pos-total"></strong></p>
+      <p class="co-est">Final total shown on the secure checkout page.</p>
+      <form id="pos-form" class="pos-form" novalidate>
+        <fieldset class="cart-fulfill">
+          <legend>How do you want to get your order?</legend>
+          <label class="fulfill-opt" id="pos-pickup-opt"><input type="radio" name="pos-fulfill" value="pickup"> <span><strong>In-store pickup</strong> · Free<br><span class="fulfill-sub">348 South Main Street, Memphis, TN 38103</span></span></label>
+          <label class="fulfill-opt" id="pos-ship-opt"><input type="radio" name="pos-fulfill" value="ship"> <span><strong>Shipping</strong> · <span id="pos-ship-rate"></span><br><span class="fulfill-sub">US addresses only · you add the address on the secure checkout page</span></span></label>
+        </fieldset>
+        <p class="co-lead" id="pos-lead"></p>
+        <div class="field">
+          <label for="pos-email">Email for your receipt (optional)</label>
+          <input id="pos-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="120">
+        </div>
+        <p id="pos-hint" class="co-hint" hidden></p>
+        <button id="pos-pay" class="btn btn-gold btn-block" type="submit">Continue to secure checkout</button>
+        <p id="pos-msg" role="alert" hidden></p>
+        <p class="co-fine co-fine-pos">Secure checkout powered by Stripe · cards, Apple Pay &amp; Google Pay</p>
+      </form>
+    </div>
   </main>
+  <script src="js/settings.js"></script>
+  <script src="js/products.js"></script>
+  <script src="js/pos-catalog.js?v=19"></script>
+  <script src="js/cart.js?v=19"></script>
+  <script src="js/pos-checkout.js?v=19"></script>
   <script>
   (function () {
+  // Static catalog / old checkout path (POS not connected, or its catalog didn't load): unchanged.
+  function legacyCheckout() {
     var shop = window.capbarShop;
     var on = !!(shop && shop.checkoutEnabled());
     var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -180,6 +213,20 @@
       if (!d.clientSecret) createIntent();
     }, { once: true });
     if (fulfillment !== "shipping") createIntent();
+  }
+
+  // Wait for the POS catalog (js/pos-catalog.js). POS connected: checkout through the POS.
+  // Otherwise: the old flow above, exactly as before.
+  var started = false;
+  function go() {
+    if (started) return;
+    started = true;
+    document.getElementById("co-loading").hidden = true;
+    if (window.capbarPos && window.capbarPos.live && window.CapBarCart && window.capbarPosCheckout) window.capbarPosCheckout();
+    else legacyCheckout();
+  }
+  var ready = window.CAPBAR_READY;
+  if (ready && typeof ready.then === "function") ready.then(go, go); else go();
   })();
   </script>
 </body>

@@ -26,6 +26,40 @@ https://staging.capbar.pages.dev (`staging`).
 - Checkout payments stay **off**. You can add designs to the cart and
   preview pickup vs shipping totals. Nothing is charged.
 
+## Connected to EWS POS
+
+The shop can take its products, prices, stock and checkout from The Cap Bar's
+point of sale (EWS POS) instead of `js/products.js`.
+
+- **Turn it on/off:** `posSlug` in `js/shop-config.js` (default
+  `the-cap-bar-0dabe5`, Marlon's shop). `""` = not connected: the static list and
+  the old checkout switch below. `posBase` is the POS server
+  (`https://ews-pos.pages.dev`).
+- **Preview another shop:** add `?pos=<slug>` to any shop URL (and
+  `?posbase=https://…` for another POS server; non-https is ignored). It sticks for
+  that browser tab. `?pos=off` shows the static list; `?pos=` clears the override.
+- **Products, stock and prices** are managed in POS **Owner Admin → Products**
+  (name, price, category = collection, type, photo, description, options) and
+  **Owner Admin → Inventory** (counts). Sold-out options show as “Sold out”,
+  5 or fewer show “Only N left”, a product with nothing in stock shows “Sold out”.
+- **POS settings needed** (Owner Admin settings):
+  - `web_origins` must list every site origin buyers check out from, e.g.
+    `https://capbarexperience.com, https://shop-pos.capbar.pages.dev`. Otherwise
+    Stripe sends buyers to the POS order page instead of `thanks.html`.
+  - `ship_cents`: the flat US shipping price; empty = pickup only (the site hides
+    shipping). `tax_bps` drives the tax estimate shown before checkout.
+  - Stripe Connect must be finished, or checkout says online payments aren’t on yet.
+- **How it works:** `js/pos-catalog.js` loads the catalog (same-origin
+  `/api/pos/...` proxy first, then the POS directly; 8 s timeout).
+  `checkout.html` (`js/pos-checkout.js`) sends `{ id, variant, qty }` lines,
+  pickup/ship and an optional email to the POS, which prices everything and
+  redirects to Stripe’s hosted checkout. `thanks.html?order=<token>` shows the
+  order status and empties the cart once paid. Totals on the site are estimates.
+- **If the POS can’t be reached**, the site quietly falls back to the static
+  `js/products.js` list with “Online ordering coming soon”, exactly as before.
+  The old Stripe Elements function (`functions/api/public/checkout.js`) is never
+  called while the POS catalog is connected.
+
 ## The launch switch (off by default)
 
 Two things must both be on before a card can be charged. Either one alone is not enough.

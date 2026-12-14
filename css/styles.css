@@ -764,3 +764,27 @@ html.cart-is-open { overflow: hidden; }
   .field-row { grid-template-columns: 1fr; }
   .quote-band { margin-left: 12px; margin-right: 12px; }
 }
+
+/* EWS POS shop (v19): loading, stock, POS checkout, order status */
+html.pos-loading [data-checkout-soon], html.pos-loading [data-static-only] { visibility: hidden; }
+.shop-loading { grid-column: 1 / -1; margin: 0; padding: 48px 0; text-align: center; color: var(--muted); }
+.shop-card.is-sold .card-media img { opacity: .55; filter: grayscale(.4); }
+.swatch-card:disabled { cursor: not-allowed; opacity: .55; }
+.swatch-card:disabled img { filter: grayscale(.6); }
+.swatch-name { display: block; }
+.swatch-note { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.swatch-note.is-low { color: var(--gold-hi); }
+.stock-note { margin: 0 0 14px; color: var(--gold-hi); font-weight: 600; font-size: 15px; }
+.pos-co .cart-lines { margin-bottom: 8px; }
+.pos-co .cl-color { margin-top: 4px; }
+.co-est { margin: 4px 0 16px; color: var(--muted); font-size: 13px; }
+.pos-form { display: grid; gap: 12px; }
+.pos-form .co-lead { margin: 0; }
+.co-hint { margin: 0; color: #ffb4a3; font-size: 14px; font-weight: 600; }
+#pos-msg { margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(214,90,70,.14); border: 1px solid rgba(214,90,70,.5); color: #ffd9cf; font-size: 14px; }
+.co-fine-pos { margin: 0; }
+.thanks-order { margin: 0 auto 28px; padding: 16px 18px; max-width: 440px; text-align: left; background: #111; border: 1px solid rgba(212,175,90,.5); border-radius: 14px; }
+.thanks-num { margin: 0 0 6px; font: 700 13px/1.4 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.thanks-order .co-line { margin: 0; }
+.thanks-order .co-total { margin: 6px 0 0; }
+.thanks-fine { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
