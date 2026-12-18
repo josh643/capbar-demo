@@ -96,7 +96,8 @@
       price: priceCents / 100,
       collection: category,
       collectionId: slugify(category) || "shop",
-      style: text(p.product_type),
+      // POS register types like "Other" mean nothing to a shopper: show only real styles (Beanie, Snapback...).
+      style: /^(other|others|misc|miscellaneous|none|n\/a|-)?$/i.test(text(p.product_type).trim()) ? "" : text(p.product_type),
       description: text(p.description),
       image: img,
       imageFull: img,

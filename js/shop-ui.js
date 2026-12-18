@@ -105,7 +105,7 @@
       el("div", { class: "card-body" }, [
         el("p", { class: "card-collection", text: p.collection }),
         el("div", { class: "card-head" }, [title, el("p", { class: "price", text: money.format(p.price) })]),
-        el("p", { class: "card-style", text: p.style }),
+        p.style ? el("p", { class: "card-style", text: p.style }) : null,
         cta
       ])
     ]);
@@ -215,7 +215,7 @@
       el("p", { class: "eyebrow", text: p.collection }),
       el("h1", { text: p.name }),
       priceEl,
-      el("p", { class: "product-style", text: p.style }),
+      p.style ? el("p", { class: "product-style", text: p.style }) : null,
       p.description ? el("p", { class: "product-desc", text: p.description }) : null,
       swatches,
       el("p", { class: "product-lead", text: leadCopy() }),
